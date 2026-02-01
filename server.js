@@ -1,68 +1,54 @@
 const http = require("http");
-const express = require("express")();
-const server = http.createServer(express);
+const express = require("express");
 const bodyParser = require("body-parser");
 const rateLimit = require("express-rate-limit");
-const pkg = require("./package.json");
-const {app} = require('electron');
-process.env.APPDATA = app.getPath('appData');
-process.env.APPNAME = pkg.name;
-const PORT = process.env.PORT || 0;
-const limiter = rateLimit({
+const cors = require("cors");
+const helmet = require("helmet");
+require('dotenv').config();
+
+const errorHandler = require("./api/middleware/errorHandler");
+const logger = require("./api/middleware/logger");
+
+const app = express();
+const server = http.createServer(app);
+const PORT = process.env.PORT || 3000;
+
+// Security Middleware
+app.use(helmet({
+    contentSecurityPolicy: false, // Disable CSP for Electron compatibility if needed
+}));
+app.use(cors());
+app.use(rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 100, // 100 requests per window
-});
+    max: 100, // limit each IP to 100 requests per windowMs
+}));
 
-console.log("Server started");
+// Request Parsing
+app.use(bodyParser.json());
+app.use(bodyParser.urlencoded({ extended: true }));
 
-express.use(bodyParser.json());
-express.use(bodyParser.urlencoded({ extended: false }));
-express.use(limiter);
+// Logging
+app.use(logger);
 
-express.all("/*", function (req, res, next) {
-    res.header("Access-Control-Allow-Origin", "*");
-    res.header("Access-Control-Allow-Methods", "GET,PUT,POST,DELETE,OPTIONS");
-    res.header(
-        "Access-Control-Allow-Headers",
-        "Content-type,Accept,X-Access-Token,X-Key",
-    );
-    if (req.method == "OPTIONS") {
-        res.status(200).end();
-    } else {
-        next();
-    }
-});
-
-express.get("/", function (req, res) {
-    res.send("POS Server Online.");
-});
-
-express.use("/api/inventory", require("./api/inventory"));
-express.use("/api/customers", require("./api/customers"));
-express.use("/api/categories", require("./api/categories"));
-express.use("/api/settings", require("./api/settings"));
-express.use("/api/users", require("./api/users"));
-express.use("/api", require("./api/transactions"));
-
-server.listen(PORT, () => {
-    process.env.PORT = server.address().port;
-    console.log("Listening on PORT", process.env.PORT);
-});
-
-/**
- * Restarts the server process.
- */
-function restartServer() {
-    server.close(() => {
-        // Remove cached modules so require() reloads them
-        Object.keys(require.cache).forEach(key => {
-            if (key.includes('api') || key.endsWith('server.js')) {
-                delete require.cache[key];
-            }
-        });
-        // Re-require server.js to restart everything
-        require('./server');
+// Routes
+app.get("/", (req, res) => {
+    res.json({ 
+        status: "Online", 
+        version: "1.5.1",
+        service: "PharmaSpot API"
     });
-}
+});
 
-module.exports = { restartServer };
+app.use("/api/inventory", require("./api/inventory"));
+app.use("/api/users", require("./api/users"));
+// Note: Other routes (customers, transactions, settings) should be refactored to use dbService
+
+// Global Error Handler
+app.use(errorHandler);
+
+// Start Server
+server.listen(PORT, () => {
+    console.log(`[PharmaSpot] Production server listening on port ${PORT}`);
+});
+
+module.exports = server;
