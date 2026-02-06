@@ -4,6 +4,7 @@ const bodyParser = require("body-parser");
 const Datastore =  require('@seald-io/nedb');
 const async = require("async");
 const path = require("path");
+const { auth, checkPermission } = require("./middleware/auth");
 const appName = process.env.APPNAME;
 const appData = process.env.APPDATA;
 const dbPath = path.join(
@@ -56,7 +57,7 @@ app.get("/all", function (req, res) {
  * @param {Object} res  response object.
  * @returns {void}
  */
-app.post("/category", function (req, res) {
+app.post("/category", auth, checkPermission('perm_categories'), function (req, res) {
     let newCategory = req.body;
     newCategory._id = Math.floor(Date.now() / 1000);
     categoryDB.insert(newCategory, function (err, category) {
@@ -78,7 +79,7 @@ app.post("/category", function (req, res) {
  * @param {Object} res  response object.
  * @returns {void}
  */
-app.delete("/category/:categoryId", function (req, res) {
+app.delete("/category/:categoryId", auth, checkPermission('perm_categories'), function (req, res) {
     categoryDB.remove(
         {
             _id: parseInt(req.params.categoryId),
@@ -103,7 +104,7 @@ app.delete("/category/:categoryId", function (req, res) {
  * @param {Object} res  response object.
  * @returns {void}
  */
-app.put("/category", function (req, res) {
+app.put("/category", auth, checkPermission('perm_categories'), function (req, res) {
     categoryDB.update(
         {
             _id: parseInt(req.body.id),

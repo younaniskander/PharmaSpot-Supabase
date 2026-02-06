@@ -15,6 +15,7 @@ const dbPath = path.join(
 );
 
 app.use(bodyParser.json());
+const { auth, checkPermission } = require("./middleware/auth");
 
 module.exports = app;
 
@@ -160,7 +161,7 @@ app.get("/by-date", function (req, res) {
  * @param {Object} res response object.
  * @returns {void}
  */
-app.post("/new", function (req, res) {
+app.post("/new", auth, checkPermission('perm_transactions'), function (req, res) {
   let newTransaction = req.body;
 
   transactionsDB.insert(newTransaction, function (err, transaction) {
@@ -187,7 +188,7 @@ app.post("/new", function (req, res) {
  * @param {Object} res response object.
  * @returns {void}
  */
-app.put("/new", function (req, res) {
+app.put("/new", auth, checkPermission('perm_transactions'), function (req, res) {
   let oderId = req.body._id;
   transactionsDB.update(
     {
@@ -216,7 +217,7 @@ app.put("/new", function (req, res) {
  * @param {Object} res response object.
  * @returns {void}
  */
-app.post("/delete", function (req, res) {
+app.post("/delete", auth, checkPermission('perm_transactions'), function (req, res) {
   let transaction = req.body;
   transactionsDB.remove(
     {

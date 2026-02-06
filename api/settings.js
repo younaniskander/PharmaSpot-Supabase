@@ -7,6 +7,7 @@ const sanitizeFilename = require('sanitize-filename');
 const fs = require("fs");
 const path = require("path");
 const validator = require("validator");
+const { auth, checkPermission } = require("./middleware/auth");
 const appName = process.env.APPNAME;
 const appData = process.env.APPDATA;
 const validFileTypes = [
@@ -87,7 +88,7 @@ app.get("/get", function (req, res) {
  * @returns {void}
  */
 
-app.post("/post", function (req, res) {
+app.post("/post", auth, checkPermission('perm_settings'), function (req, res) {
     upload(req, res, function (err) {
 
         if (err) {

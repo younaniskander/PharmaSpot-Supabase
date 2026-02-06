@@ -4,6 +4,7 @@ const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const validator = require("validator");
 const dbService = require("./dbService");
+const { auth } = require("./middleware/auth");
 
 app.use(bodyParser.json());
 
@@ -36,7 +37,7 @@ app.post("/login", async function (req, res) {
                         perm_users: user.perm_users,
                         perm_settings: user.perm_settings
                     },
-                    process.env.JWT_SECRET || 'fallback_secret',
+                    process.env.JWT_SECRET,
                     { expiresIn: '24h' }
                 );
 
@@ -58,7 +59,7 @@ app.post("/login", async function (req, res) {
 /**
  * GET endpoint: Log out a user.
  */
-app.get("/logout/:userId", async function (req, res) {
+app.get("/logout/:userId", auth, async function (req, res) {
     try {
         const status = "Logged Out_" + new Date().toISOString();
         await dbService.updateUserStatus(req.params.userId, status);

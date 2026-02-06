@@ -5,6 +5,7 @@ const Datastore = require("@seald-io/nedb");
 const async = require("async");
 const path = require("path");
 const validator = require("validator");
+const { auth, checkPermission } = require("./middleware/auth");
 const appName = process.env.APPNAME;
 const appData = process.env.APPDATA;
 const dbPath = path.join(
@@ -79,7 +80,7 @@ app.get("/all", function (req, res) {
  * @param {Object} res response object.
  * @returns {void}
  */
-app.post("/customer", function (req, res) {
+app.post("/customer", auth, checkPermission('perm_transactions'), function (req, res) {
     var newCustomer = req.body;
     customerDB.insert(newCustomer, function (err, customer) {
         if (err) {
@@ -101,7 +102,7 @@ app.post("/customer", function (req, res) {
  * @param {Object} res response object.
  * @returns {void}
  */
-app.delete("/customer/:customerId", function (req, res) {
+app.delete("/customer/:customerId", auth, checkPermission('perm_transactions'), function (req, res) {
     customerDB.remove(
         {
             _id: req.params.customerId,
@@ -127,7 +128,7 @@ app.delete("/customer/:customerId", function (req, res) {
  * @param {Object} res response object.
  * @returns {void}
  */
-app.put("/customer", function (req, res) {
+app.put("/customer", auth, checkPermission('perm_transactions'), function (req, res) {
     let customerId = validator.escape(req.body._id);
 
     customerDB.update(

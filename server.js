@@ -6,6 +6,12 @@ const cors = require("cors");
 const helmet = require("helmet");
 require('dotenv').config();
 
+// Fail fast if JWT secret is not configured
+if (!process.env.JWT_SECRET) {
+    console.error('FATAL: Missing required environment variable JWT_SECRET. Aborting startup.');
+    process.exit(1);
+}
+
 const errorHandler = require("./api/middleware/errorHandler");
 const logger = require("./api/middleware/logger");
 
