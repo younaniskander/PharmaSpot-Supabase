@@ -6,6 +6,12 @@ const cors = require("cors");
 const helmet = require("helmet");
 require('dotenv').config();
 
+// Fail fast if JWT secret is not configured
+if (!process.env.JWT_SECRET) {
+    console.error('FATAL: Missing required environment variable JWT_SECRET. Aborting startup.');
+    process.exit(1);
+}
+
 const errorHandler = require("./api/middleware/errorHandler");
 const logger = require("./api/middleware/logger");
 
@@ -41,7 +47,10 @@ app.get("/", (req, res) => {
 
 app.use("/api/inventory", require("./api/inventory"));
 app.use("/api/users", require("./api/users"));
-// Note: Other routes (customers, transactions, settings) should be refactored to use dbService
+app.use("/api/categories", require("./api/categories"));
+app.use("/api/customers", require("./api/customers"));
+app.use("/api/transactions", require("./api/transactions"));
+app.use("/api/settings", require("./api/settings"));
 
 // Global Error Handler
 app.use(errorHandler);

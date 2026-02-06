@@ -1,151 +1,126 @@
 const app = require("express")();
-const server = require("http").Server(app);
 const bodyParser = require("body-parser");
-const Datastore = require("@seald-io/nedb");
-const async = require("async");
-const path = require("path");
+const dbService = require("./dbService");
+const { auth, checkPermission } = require("./middleware/auth");
 const validator = require("validator");
-const appName = process.env.APPNAME;
-const appData = process.env.APPDATA;
-const dbPath = path.join(
-    appData,
-    appName,
-    "server",
-    "databases",
-    "customers.db",
-);
 
 app.use(bodyParser.json());
 
 module.exports = app;
 
-let customerDB = new Datastore({
-    filename: dbPath,
-    autoload: true,
-});
-
-customerDB.ensureIndex({ fieldName: "_id", unique: true });
-
 /**
  * GET endpoint: Get the welcome message for the Customer API.
- *
- * @param {Object} req request object.
- * @param {Object} res response object.
- * @returns {void}
  */
 app.get("/", function (req, res) {
-    res.send("Customer API");
+    res.send("Customer API (Supabase Integrated)");
 });
 
 /**
  * GET endpoint: Get customer details by customer ID.
- *
- * @param {Object} req request object with customer ID as a parameter.
- * @param {Object} res response object.
- * @returns {void}
  */
-app.get("/customer/:customerId", function (req, res) {
-    if (!req.params.customerId) {
-        res.status(500).send("ID field is required.");
-    } else {
-        customerDB.findOne(
-            {
-                _id: req.params.customerId,
-            },
-            function (err, customer) {
-                res.send(customer);
-            },
-        );
+app.get("/customer/:customerId", async function (req, res) {
+    try {
+        if (!req.params.customerId) {
+            return res.status(400).send("ID field is required.");
+        }
+        const customer = await dbService.getCustomerById(parseInt(req.params.customerId));
+        if (!customer) {
+            return res.status(404).json({ error: "Customer not found." });
+        }
+        res.json(customer);
+    } catch (err) {
+        console.error('Error fetching customer:', err);
+        res.status(500).json({
+            error: "Internal Server Error",
+            message: "An unexpected error occurred.",
+        });
     }
 });
 
 /**
  * GET endpoint: Get details of all customers.
- *
- * @param {Object} req request object.
- * @param {Object} res response object.
- * @returns {void}
  */
-app.get("/all", function (req, res) {
-    customerDB.find({}, function (err, docs) {
-        res.send(docs);
-    });
+app.get("/all", async function (req, res) {
+    try {
+        const customers = await dbService.getCustomers();
+        res.json(customers);
+    } catch (err) {
+        console.error('Error fetching customers:', err);
+        res.status(500).json({
+            error: "Internal Server Error",
+            message: "An unexpected error occurred.",
+        });
+    }
 });
 
 /**
  * POST endpoint: Create a new customer.
- *
- * @param {Object} req request object with new customer data in the body.
- * @param {Object} res response object.
- * @returns {void}
  */
-app.post("/customer", function (req, res) {
-    var newCustomer = req.body;
-    customerDB.insert(newCustomer, function (err, customer) {
-        if (err) {
-            console.error(err);
-            res.status(500).json({
-                error: "Internal Server Error",
-                message: "An unexpected error occurred.",
-            });
-        } else {
-            res.sendStatus(200);
-        }
-    });
+app.post("/customer", auth, checkPermission('perm_transactions'), async function (req, res) {
+    try {
+        const customerData = {
+            name: validator.escape(req.body.name),
+            phone: req.body.phone ? validator.escape(req.body.phone) : null,
+            address: req.body.address ? validator.escape(req.body.address) : null,
+            email: req.body.email ? validator.isEmail(req.body.email) ? req.body.email : null : null,
+        };
+
+        await dbService.createCustomer(customerData);
+        res.sendStatus(200);
+    } catch (err) {
+        console.error('Error creating customer:', err);
+        res.status(500).json({
+            error: "Internal Server Error",
+            message: "An unexpected error occurred.",
+        });
+    }
 });
 
 /**
  * DELETE endpoint: Delete a customer by customer ID.
- *
- * @param {Object} req request object with customer ID as a parameter.
- * @param {Object} res response object.
- * @returns {void}
  */
-app.delete("/customer/:customerId", function (req, res) {
-    customerDB.remove(
-        {
-            _id: req.params.customerId,
-        },
-        function (err, numRemoved) {
-            if (err) {
-                console.error(err);
-                res.status(500).json({
-                    error: "Internal Server Error",
-                    message: "An unexpected error occurred.",
-                });
-            } else {
-                res.sendStatus(200);
-            }
-        },
-    );
+app.delete("/customer/:customerId", auth, checkPermission('perm_transactions'), async function (req, res) {
+    try {
+        const customerId = parseInt(req.params.customerId);
+        if (!customerId) {
+            return res.status(400).json({ error: "Customer ID is required." });
+        }
+
+        await dbService.deleteCustomer(customerId);
+        res.sendStatus(200);
+    } catch (err) {
+        console.error('Error deleting customer:', err);
+        res.status(500).json({
+            error: "Internal Server Error",
+            message: "An unexpected error occurred.",
+        });
+    }
 });
 
 /**
  * PUT endpoint: Update customer details.
- *
- * @param {Object} req request object with updated customer data in the body.
- * @param {Object} res response object.
- * @returns {void}
  */
-app.put("/customer", function (req, res) {
-    let customerId = validator.escape(req.body._id);
+app.put("/customer", auth, checkPermission('perm_transactions'), async function (req, res) {
+    try {
+        const customerId = parseInt(req.body.id);
+        if (!customerId) {
+            return res.status(400).json({ error: "Customer ID is required." });
+        }
 
-    customerDB.update(
-        {
-            _id: customerId,
-        },
-        req.body,
-        {},
-        function (err, numReplaced, customer) {
-            if (err) {
-                console.error(err);
-                res.status(500).json({
-                    error: "Internal Server Error",
-                    message: "An unexpected error occurred.",
-                });
-            } else {
-                res.sendStatus(200);
-            }
-        },
-    );
+        const customerData = {
+            name: validator.escape(req.body.name),
+            phone: req.body.phone ? validator.escape(req.body.phone) : null,
+            address: req.body.address ? validator.escape(req.body.address) : null,
+            email: req.body.email ? validator.isEmail(req.body.email) ? req.body.email : null : null,
+        };
+
+        await dbService.updateCustomer(customerId, customerData);
+        res.sendStatus(200);
+    } catch (err) {
+        console.error('Error updating customer:', err);
+        res.status(500).json({
+            error: "Internal Server Error",
+            message: "An unexpected error occurred.",
+        });
+    }
 });

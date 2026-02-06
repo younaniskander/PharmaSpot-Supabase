@@ -79,6 +79,34 @@ class DbService {
         return data;
     }
 
+    async createCategory(category) {
+        const { data, error } = await supabase
+            .from('categories')
+            .insert(category)
+            .select();
+        if (error) throw error;
+        return data;
+    }
+
+    async updateCategory(id, category) {
+        const { data, error } = await supabase
+            .from('categories')
+            .update(category)
+            .eq('id', id)
+            .select();
+        if (error) throw error;
+        return data;
+    }
+
+    async deleteCategory(id) {
+        const { error } = await supabase
+            .from('categories')
+            .delete()
+            .eq('id', id);
+        if (error) throw error;
+        return true;
+    }
+
     // --- Users ---
     async getUserByUsername(username) {
         const { data, error } = await supabase
@@ -94,6 +122,51 @@ class DbService {
         const { error } = await supabase
             .from('users')
             .update({ status })
+            .eq('id', id);
+        if (error) throw error;
+        return true;
+    }
+
+    // --- Customers ---
+    async getCustomers() {
+        const { data, error } = await supabase.from('customers').select('*');
+        if (error) throw error;
+        return data;
+    }
+
+    async getCustomerById(id) {
+        const { data, error } = await supabase
+            .from('customers')
+            .select('*')
+            .eq('id', id)
+            .single();
+        if (error && error.code !== 'PGRST116') throw error;
+        return data;
+    }
+
+    async createCustomer(customer) {
+        const { data, error } = await supabase
+            .from('customers')
+            .insert(customer)
+            .select();
+        if (error) throw error;
+        return data;
+    }
+
+    async updateCustomer(id, customer) {
+        const { data, error } = await supabase
+            .from('customers')
+            .update(customer)
+            .eq('id', id)
+            .select();
+        if (error) throw error;
+        return data;
+    }
+
+    async deleteCustomer(id) {
+        const { error } = await supabase
+            .from('customers')
+            .delete()
             .eq('id', id);
         if (error) throw error;
         return true;
@@ -121,10 +194,63 @@ class DbService {
         if (filters.user_id) {
             query = query.eq('user_id', filters.user_id);
         }
+        if (filters.till) {
+            query = query.eq('till', filters.till);
+        }
         
         const { data, error } = await query;
         if (error) throw error;
         return data;
+    }
+
+    async getTransactionById(id) {
+        const { data, error } = await supabase
+            .from('transactions')
+            .select('*')
+            .eq('id', id)
+            .single();
+        if (error && error.code !== 'PGRST116') throw error;
+        return data;
+    }
+
+    async getOnHoldTransactions() {
+        const { data, error } = await supabase
+            .from('transactions')
+            .select('*')
+            .neq('ref_number', '')
+            .eq('status', 0);
+        if (error) throw error;
+        return data;
+    }
+
+    async getCustomerOrders() {
+        const { data, error } = await supabase
+            .from('transactions')
+            .select('*')
+            .neq('customer_id', null)
+            .eq('status', 0)
+            .eq('ref_number', '');
+        if (error) throw error;
+        return data;
+    }
+
+    async updateTransaction(id, transaction) {
+        const { data, error } = await supabase
+            .from('transactions')
+            .update(transaction)
+            .eq('id', id)
+            .select();
+        if (error) throw error;
+        return data;
+    }
+
+    async deleteTransaction(id) {
+        const { error } = await supabase
+            .from('transactions')
+            .delete()
+            .eq('id', id);
+        if (error) throw error;
+        return true;
     }
 
     // --- Settings ---

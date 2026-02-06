@@ -1,6 +1,7 @@
 const app = require("express")();
 const bodyParser = require("body-parser");
 const dbService = require("./dbService");
+const { auth, checkPermission } = require("./middleware/auth");
 const validator = require("validator");
 const sanitizeFilename = require('sanitize-filename');
 const multer = require("multer");
@@ -65,7 +66,7 @@ app.get("/products", async function (req, res) {
 /**
  * POST endpoint: Create or update a product.
  */
-app.post("/product", function (req, res) {
+app.post("/product", auth, checkPermission('perm_products'), function (req, res) {
     upload(req, res, async function (err) {
         if (err) {
             return res.status(400).json({ error: 'Upload Error', message: err.message });
@@ -105,7 +106,7 @@ app.post("/product", function (req, res) {
 /**
  * DELETE endpoint: Delete a product by product ID.
  */
-app.delete("/product/:productId", async function (req, res) {
+app.delete("/product/:productId", auth, checkPermission('perm_products'), async function (req, res) {
     try {
         await dbService.deleteProduct(req.params.productId);
         res.sendStatus(200);
