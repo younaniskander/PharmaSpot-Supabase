@@ -93,6 +93,17 @@ const {
   setContentSecurityPolicy,
 } = require("./utils");
 
+const {
+  getAuthToken,
+  setupAjaxAuth,
+  mapFieldNames,
+  reverseMapFieldNames,
+  apiGet,
+  apiPost,
+  apiPut,
+  apiDelete,
+} = require("./apiHelper");
+
 //set the content security policy of the app
 setContentSecurityPolicy();
 
@@ -185,6 +196,9 @@ $.fn.serializeObject = function () {
 auth = storage.get("auth");
 user = storage.get("user");
 
+// Setup AJAX to automatically include JWT token in all requests
+setupAjaxAuth();
+
 $("#main_app").hide();
 if (auth == undefined) {
   $.get(api + "users/check/", function (data) {});
@@ -208,7 +222,14 @@ if (auth == undefined) {
   });
 
   $.get(api + "settings/get", function (data) {
-    settings = data.settings;
+    // Handle both old nested structure and new flat Supabase structure
+    if (data.settings) {
+      // Old format: nested settings object
+      settings = data.settings;
+    } else {
+      // New Supabase format: flat structure with renamed fields
+      settings = reverseMapFieldNames(data, "settings");
+    }
   });
 
   $.get(api + "users/all", function (users) {
@@ -354,12 +375,13 @@ if (auth == undefined) {
 
     function loadCategories() {
       $.get(api + "categories/all", function (data) {
-        allCategories = data;
+        // Map Supabase field names (id) back to old names (_id) for compatibility
+        allCategories = data.map(cat => reverseMapFieldNames({id: cat.id, name: cat.name}, "category"));
         loadCategoryList();
         $("#category,#categories").html(`<option value="0">Select</option>`);
         allCategories.forEach((category) => {
           $("#category,#categories").append(
-            `<option value="${category._id}">${category.name}</option>`,
+            `<option value="${category._id || category.id}">${category.name}</option>`,
           );
         });
       });
@@ -372,7 +394,9 @@ if (auth == undefined) {
         );
 
         customers.forEach((cust) => {
-          let customer = `<option value='{"id": ${cust._id}, "name": "${cust.name}"}'>${cust.name}</option>`;
+          // Handle both id and _id fields for compatibility
+          const custId = cust._id || cust.id;
+          let customer = `<option value='{"id": ${custId}, "name": "${cust.name}"}'>${cust.name}</option>`;
           $("#customer").append(customer);
         });
       });
@@ -1287,40 +1311,96 @@ if (auth == undefined) {
     $("#saveCategory").submit(function (e) {
       e.preventDefault();
 
-      if ($("#category_id").val() == "") {
-        method = "POST";
+      const categoryData = {
+        id: $("#category_id").val() || null,
+        name: $("#category_name").val(),
+      };
+
+      if (categoryData.id == "") {
+        // Create new category
+        $.ajax({
+          type: "POST",
+          url: api + "categories/category",
+          data: JSON.stringify(mapFieldNames(categoryData, "category")),
+          contentType: "application/json; charset=utf-8",
+          processData: false,
+          cache: false,
+          headers: {
+            "Authorization": `Bearer ${getAuthToken()}`,
+          },
+          success: function (data, textStatus, jqXHR) {
+            $("#saveCategory").get(0).reset();
+            loadCategories();
+            loadProducts();
+            diagOptions = {
+              title: "Category Saved",
+              text: "Select an option below to continue.",
+              okButtonText: "Add another",
+              cancelButtonText: "Close",
+            };
+
+            notiflix.Confirm.show(
+              diagOptions.title,
+              diagOptions.text,
+              diagOptions.okButtonText,
+              diagOptions.cancelButtonText,
+              ()=>{},
+              () => {
+                  $("#newCategory").modal("hide");
+              },
+            );
+          },
+          error: function (xhr) {
+            if (xhr.status === 401) {
+              notiflix.Report.warning("Unauthorized", "Your session has expired. Please log in again.", "Ok");
+            } else {
+              notiflix.Report.error("Error", "Failed to save category", "Ok");
+            }
+          },
+        });
       } else {
-        method = "PUT";
+        // Update existing category
+        $.ajax({
+          type: "PUT",
+          url: api + "categories/category",
+          data: JSON.stringify(mapFieldNames(categoryData, "category")),
+          contentType: "application/json; charset=utf-8",
+          processData: false,
+          cache: false,
+          headers: {
+            "Authorization": `Bearer ${getAuthToken()}`,
+          },
+          success: function (data, textStatus, jqXHR) {
+            $("#saveCategory").get(0).reset();
+            loadCategories();
+            loadProducts();
+            diagOptions = {
+              title: "Category Updated",
+              text: "Select an option below to continue.",
+              okButtonText: "Edit another",
+              cancelButtonText: "Close",
+            };
+
+            notiflix.Confirm.show(
+              diagOptions.title,
+              diagOptions.text,
+              diagOptions.okButtonText,
+              diagOptions.cancelButtonText,
+              ()=>{},
+              () => {
+                  $("#newCategory").modal("hide");
+              },
+            );
+          },
+          error: function (xhr) {
+            if (xhr.status === 401) {
+              notiflix.Report.warning("Unauthorized", "Your session has expired. Please log in again.", "Ok");
+            } else {
+              notiflix.Report.error("Error", "Failed to update category", "Ok");
+            }
+          },
+        });
       }
-
-      $.ajax({
-        type: method,
-        url: api + "categories/category",
-        data: $(this).serialize(),
-        success: function (data, textStatus, jqXHR) {
-          $("#saveCategory").get(0).reset();
-          loadCategories();
-          loadProducts();
-          diagOptions = {
-            title: "Category Saved",
-            text: "Select an option below to continue.",
-            okButtonText: "Add another",
-            cancelButtonText: "Close",
-          };
-
-          notiflix.Confirm.show(
-            diagOptions.title,
-            diagOptions.text,
-            diagOptions.okButtonText,
-            diagOptions.cancelButtonText,
-            ()=>{},
-
-            () => {
-                $("#newCategory").modal("hide");
-            },
-          );
-        },
-      });
     });
 
     $.fn.editProduct = function (index) {
@@ -1460,9 +1540,19 @@ if (auth == undefined) {
           $.ajax({
             url: api + "categories/category/" + id,
             type: "DELETE",
+            headers: {
+              "Authorization": `Bearer ${getAuthToken()}`,
+            },
             success: function (result) {
               loadCategories();
               notiflix.Report.success("Done!", "Category deleted", "Ok");
+            },
+            error: function (xhr) {
+              if (xhr.status === 401) {
+                notiflix.Report.warning("Unauthorized", "Your session has expired. Please log in again.", "Ok");
+              } else {
+                notiflix.Report.error("Error", "Failed to delete category", "Ok");
+              }
             },
           });
         },
