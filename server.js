@@ -47,7 +47,10 @@ app.get("/", (req, res) => {
 
 app.use("/api/inventory", require("./api/inventory"));
 app.use("/api/users", require("./api/users"));
-// Note: Other routes (customers, transactions, settings) should be refactored to use dbService
+app.use("/api/categories", require("./api/categories"));
+app.use("/api/customers", require("./api/customers"));
+app.use("/api/transactions", require("./api/transactions"));
+app.use("/api/settings", require("./api/settings"));
 
 // Global Error Handler
 app.use(errorHandler);
